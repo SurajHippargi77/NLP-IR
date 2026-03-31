@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recipe IR System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+    <h1>Recipe Information Retrieval</h1>
+    <p class="subtitle">Find the most relevant recipes for your phrase in seconds.</p>
+
+    <div class="search-row">
+        <input type="text" id="searchInput" placeholder="Search phrase (e.g., chocolate cake)">
+        <button id="searchBtn" onclick="searchRecipes()">Retrieve Documents</button>
+    </div>
+
+    <div id="results"></div>
+</div>
+
+<script>
+function searchRecipes() {
+    const query = document.getElementById("searchInput").value;
+    const resultsDiv = document.getElementById("results");
+    const searchBtn = document.getElementById("searchBtn");
+
+    // Check if query is empty before sending to backend
+    if (!query.trim()) {
+        resultsDiv.innerHTML = "<p>Please enter a search term.</p>";
+        return;
+    }
+
+    searchBtn.disabled = true;
+    searchBtn.textContent = "Searching...";
+
+    fetch("/search", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ query: query })
+    })
+    .then(response => {
+        if (!response.ok) throw new Error("Network response was not ok");
+        return response.json();
+    })
+    .then(data => {
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Retrieve Documents";
+        resultsDiv.innerHTML = "";
+
+        if (data.length === 0) {
+            resultsDiv.innerHTML = "<p>No documents relevant to the query were found.</p>";
+            return;
+        }
+
+        // Fixed the missing closing brace and added better formatting for IR metrics
+        data.forEach(doc => {
+            resultsDiv.innerHTML += `
+                <div class="result">
+                    <h3>${doc.title}</h3>
+                    <p><strong>TF-IDF Score (Cosine Similarity):</strong> ${doc.score}</p>
+                    <p><strong>N-gram Count:</strong> The phrase "${query}" appears ${doc.occurrences} times.</p>
+                </div>
+            `;
+        });
+    })
+    .catch(error => {
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Retrieve Documents";
+        console.error("Error:", error);
+        resultsDiv.innerHTML = "<p>Error retrieving data from the server.</p>";
+    });
+} // This closing bracket was missing in your original code
+</script>
+
+</body>
+</html>
