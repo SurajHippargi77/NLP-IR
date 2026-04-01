@@ -63,7 +63,7 @@ function searchRecipes() {
         data.forEach(doc => {
             resultsDiv.innerHTML += `
                 <div class="result">
-                    <h3>${doc.title}</h3>
+                    <h3><a href="${doc.download_url}" download>${doc.title}</a></h3>
                     <p><strong>TF-IDF Score (Cosine Similarity):</strong> ${doc.score}</p>
                     <p><strong>N-gram Count:</strong> The phrase "${query}" appears ${doc.occurrences} times.</p>
                 </div>

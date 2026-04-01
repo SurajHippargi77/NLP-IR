@@ -2,7 +2,7 @@ import os
 import re
 from difflib import SequenceMatcher
 import PyPDF2
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, send_from_directory, abort, url_for
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -48,9 +48,33 @@ def load_corpus():
                 filename_texts.append(filename_text)
     return docs, filenames, filename_texts
 
+def count_occurrences(text, query):
+    """Count exact phrase matches; fallback to word co-occurrence for multi-word queries."""
+    phrase_count = text.count(query)
+    if phrase_count > 0:
+        return phrase_count
+
+    words = [w for w in query.split() if w]
+    if len(words) <= 1:
+        return phrase_count
+
+    # If phrase ordering/spacing differs in extracted text, estimate by term overlap.
+    word_counts = [text.count(word) for word in words]
+    return min(word_counts) if word_counts else 0
+
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/download/<path:filename>')
+def download(filename):
+    normalized = os.path.basename(filename)
+    if not normalized.lower().endswith('.pdf'):
+        abort(404)
+    path = os.path.join(DOCUMENT_FOLDER, normalized)
+    if not os.path.isfile(path):
+        abort(404)
+    return send_from_directory(DOCUMENT_FOLDER, normalized, as_attachment=True)
 
 @app.route('/search', methods=['POST'])
 def search():
@@ -80,14 +104,15 @@ def search():
         content_match = query in corpus[i]
         if score > 0 or title_match or content_match:
             # Count the exact occurrence of the N-gram phrase
-            count = corpus[i].count(query)
+            count = count_occurrences(corpus[i], query)
             boosted_score = float(score)
             if title_match:
                 boosted_score = max(boosted_score, 0.95)
             results.append({
                 "title": filenames[i],
                 "score": round(boosted_score, 4),
-                "occurrences": count
+                "occurrences": count,
+                "download_url": url_for('download', filename=filenames[i])
             })
 
     # Fallback for misspellings and close recipe-name queries (e.g., "panner" -> "paneer").
@@ -104,11 +129,12 @@ def search():
                 results.append({
                     "title": filenames[i],
                     "score": round(float(title_similarity), 4),
-                    "occurrences": corpus[i].count(query)
+                    "occurrences": count_occurrences(corpus[i], query),
+                    "download_url": url_for('download', filename=filenames[i])
                 })
     
-    # Sort results by the IR relevance score
-    results = sorted(results, key=lambda x: x['score'], reverse=True)
+    # Sort by relevance score first, then phrase frequency as a tie-breaker.
+    results = sorted(results, key=lambda x: (x['score'], x['occurrences']), reverse=True)
     return jsonify(results)
 
 if __name__ == "__main__":
